@@ -31,7 +31,7 @@ class SoundRecognitionStream : public Component {
   float get_setup_priority() const override { return setup_priority::AFTER_WIFI; }
 
  protected:
-  void on_audio_(const uint8_t *data, size_t size);   // may run in the microphone task: only fills the ring buffer
+  void on_audio_(const std::vector<uint8_t> &data);   // may run in the microphone task: only fills the ring buffer
   void accept_();
   void check_pending_();
   void drop_client_();

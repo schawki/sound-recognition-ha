@@ -1,0 +1,150 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to the sound recognition service",
+        "description": "Enter the address of the service (the container that runs the classifier) and its token. The token is generated at the first start and written in the service's config.yaml (api.token).",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "token": "Token"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Token refused",
+        "description": "The service refused the token. Enter the current token.",
+        "data": {
+          "token": "Token"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the service. Check the address, the port and that the service is running.",
+      "invalid_auth": "The token was refused.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This service is already configured.",
+      "reauth_successful": "Token updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Address of the service",
+        "description": "Sources, sounds, advice, storage and the token are all set in the **Sound Recognition** panel (sidebar → Sound Recognition → *Settings* tab). Only the address of the service is changed here, for example after moving it to another machine.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the service at this address.",
+      "invalid_auth": "The service refused the token.",
+      "unknown": "Unexpected error.",
+      "already_configured": "This service is already configured."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connection": {
+        "name": "Connected"
+      },
+      "detected": {
+        "name": "{class_name}"
+      }
+    },
+    "event": {
+      "sound": {
+        "name": "Sound detection",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "detection": "Detection",
+              "clip_ready": "Clip ready"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "level": {
+        "name": "Sound level"
+      },
+      "advice": {
+        "name": "Advice and warnings"
+      }
+    },
+    "update": {
+      "service": {
+        "name": "Service"
+      }
+    }
+  },
+  "issues": {
+    "advice": {
+      "title": "Sound recognition advice",
+      "description": "**{source}**: {message}"
+    },
+    "service_outdated": {
+      "title": "The Sound Recognition service needs an update",
+      "description": "The service (version {version}) is older than this integration expects, so some features do not work yet. Update it, then this message disappears.\n\nIf the service is installed with the update helper, use the Update entity of the service. Otherwise run on the machine that hosts it:\n\n`{command}`"
+    },
+    "stale_entities": {
+      "title": "Unused Sound Recognition entities",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Unused Sound Recognition entities",
+            "description": "{count} entities are no longer provided by the current configuration (a sound or a source was removed) and stay unavailable: {entities}.\n\nRemove them, or keep them (for example because an automation or dashboard still refers to them)? Kept entities are not asked about again.",
+            "data": {
+              "action": "What to do"
+            }
+          }
+        },
+        "abort": {
+          "not_loaded": "The integration is not loaded; try again once it is."
+        }
+      }
+    },
+    "advice_fixable": {
+      "title": "Sound recognition advice",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Apply this advice",
+            "description": "**{source}**: {message}\n\nThis will change:\n\n{changes}\n\nThe change is saved in the Sound Recognition configuration, the same as the Apply button of the panel."
+          }
+        },
+        "abort": {
+          "not_loaded": "The integration is not loaded; try again once it is.",
+          "cannot_connect": "Cannot reach the service.",
+          "invalid": "The service refused the change: {errors}"
+        }
+      }
+    },
+    "esp_microphone": {
+      "title": "{name}{area} can be a Sound Recognition microphone",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "ESP32 microphone ready to add",
+            "description": "**{name}**{area} runs the Sound Recognition microphone and is not a source yet.\n\nTo add it: open Sound Recognition in the sidebar, then *Sources*, *Add*, *ESP32 microphone*, and press *Use* next to the device.\n\nIf you do not want this device as a microphone, press Submit: it will be ignored and this message disappears. You can stop ignoring it from the same list in the panel."
+          }
+        },
+        "abort": {
+          "not_loaded": "The integration is not loaded; try again once it is."
+        }
+      }
+    }
+  },
+  "selector": {
+    "stale_action": {
+      "options": {
+        "remove": "Remove them",
+        "keep": "Keep them"
+      }
+    }
+  }
+}

@@ -11,7 +11,6 @@
 
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
-#include "esphome/core/version.h"
 
 namespace esphome {
 namespace sound_recognition_stream {
@@ -21,39 +20,10 @@ static const char MAGIC[6] = {'S', 'R', 'E', 'S', 'P', '1'};
 static const uint32_t ANSWER_TIMEOUT_MS = 5000;
 static const size_t RING_SAMPLES = 16000;  // one second
 
-// SHA-256 of the concatenation of two buffers (plain hashing, still public in Mbed TLS 4 / ESP-IDF 6).
-static bool sha256_2(const uint8_t *a, size_t a_len, const uint8_t *b, size_t b_len, uint8_t out[32]) {
-  const mbedtls_md_info_t *info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
-  if (info == nullptr) return false;
-  mbedtls_md_context_t ctx;
-  mbedtls_md_init(&ctx);
-  bool ok = mbedtls_md_setup(&ctx, info, 0) == 0 && mbedtls_md_starts(&ctx) == 0 &&
-            mbedtls_md_update(&ctx, a, a_len) == 0 && (b_len == 0 || mbedtls_md_update(&ctx, b, b_len) == 0) &&
-            mbedtls_md_finish(&ctx, out) == 0;
-  mbedtls_md_free(&ctx);
-  return ok;
-}
-
-// HMAC-SHA256 (RFC 2104) built on plain SHA-256: Mbed TLS 4 (ESP-IDF 6) no longer offers HMAC through
-// mbedtls_md_hmac, and this works the same with every ESP-IDF version.
 static bool hmac_sha256(const std::string &key, const uint8_t *msg, size_t len, uint8_t out[32]) {
-  static const size_t BLOCK = 64;
-  uint8_t k[BLOCK] = {0};
-  if (key.size() > BLOCK) {
-    if (!sha256_2(reinterpret_cast<const uint8_t *>(key.data()), key.size(), nullptr, 0, k)) return false;
-  } else {
-    std::memcpy(k, key.data(), key.size());
-  }
-  uint8_t pad[BLOCK];
-  uint8_t inner[32];
-  for (size_t i = 0; i < BLOCK; i++) pad[i] = k[i] ^ 0x36;
-  bool ok = sha256_2(pad, BLOCK, msg, len, inner);
-  for (size_t i = 0; i < BLOCK; i++) pad[i] = k[i] ^ 0x5c;
-  ok = ok && sha256_2(pad, BLOCK, inner, sizeof(inner), out);
-  std::memset(k, 0, sizeof(k));
-  std::memset(pad, 0, sizeof(pad));
-  std::memset(inner, 0, sizeof(inner));
-  return ok;
+  const mbedtls_md_info_t *info = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  return info != nullptr &&
+         mbedtls_md_hmac(info, reinterpret_cast<const uint8_t *>(key.data()), key.size(), msg, len, out) == 0;
 }
 
 static bool equal_constant_time(const uint8_t *a, const uint8_t *b, size_t n) {
@@ -91,13 +61,7 @@ void SoundRecognitionStream::setup() {
     return;
   }
 
-#if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 11, 0)
-  this->mic_->add_data_callback(
-      [this](const microphone::AudioCapture &capture) { this->on_audio_(capture.data.data(), capture.data.size()); });
-#else
-  this->mic_->add_data_callback(
-      [this](const std::vector<uint8_t> &data) { this->on_audio_(data.data(), data.size()); });
-#endif
+  this->mic_->add_data_callback([this](const std::vector<uint8_t> &data) { this->on_audio_(data); });
   if (this->info_ != nullptr) this->info_->publish_state("sound-recognition-stream/1 port=" + std::to_string(this->port_));
 }
 
@@ -107,22 +71,22 @@ void SoundRecognitionStream::dump_config() {
 }
 
 // Converts what the microphone delivers (16 or 32 bits) to 16-bit mono at the configured gain and queues it.
-void SoundRecognitionStream::on_audio_(const uint8_t *data, size_t size) {
+void SoundRecognitionStream::on_audio_(const std::vector<uint8_t> &data) {
   if (!this->streaming_.load()) return;  // nobody listens: nothing is kept
   auto info = this->mic_->get_audio_stream_info();
   const size_t bytes_per_sample = info.samples_to_bytes(1);
-  const size_t n = bytes_per_sample ? size / bytes_per_sample : 0;
+  const size_t n = bytes_per_sample ? data.size() / bytes_per_sample : 0;
   size_t head = this->head_.load(std::memory_order_relaxed);
   const size_t tail = this->tail_.load(std::memory_order_acquire);
   for (size_t i = 0; i < n; i++) {
     int32_t v;
     if (bytes_per_sample == 4) {
       int32_t s;
-      std::memcpy(&s, data + i * 4, 4);
+      std::memcpy(&s, data.data() + i * 4, 4);
       v = s >> 16;  // the top 16 bits of the 24-bit sample (INMP441)
     } else {
       int16_t s;
-      std::memcpy(&s, data + i * 2, 2);
+      std::memcpy(&s, data.data() + i * 2, 2);
       v = s;
     }
     if (this->gain_ != 1.0f) {
