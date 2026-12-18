@@ -2,6 +2,12 @@
 
 Les versions sont étiquetées `vX.Y.Z` ; le service se met à jour depuis Home Assistant vers la dernière étiquette.
 
+## 0.21.1
+
+- **Les micros ESP32 compilent de nouveau avec ESPHome 2026.12.** ESPHome 2026.12 utilise ESP-IDF 6, dont Mbed TLS ne propose plus `mbedtls_md_hmac` : le composant `sound_recognition_stream` ne compilait plus (`'mbedtls_md_hmac' was not declared in this scope`). Le composant calcule maintenant lui-même le HMAC-SHA256 à partir du simple SHA-256 (RFC 2104), avec toutes les versions d'ESP-IDF. Le résultat est identique : le mot de passe et le service ne changent pas.
+- Le composant reçoit l'audio du micro sous forme de `microphone::AudioCapture` avec ESPHome 2026.11 ou plus récent (le callback `std::vector` est déprécié et retiré en 2027.5.0), et garde l'ancienne forme pour les versions plus anciennes d'ESPHome.
+- Aucun changement du service ni de l'intégration : mettez à jour l'appareil (référence `@v0.21.1` dans `external_components`) et réinstallez-le depuis ESPHome.
+
 ## 0.21.0
 
 - **Une source qui n'écoute aucun son est désormais signalée.** Une source activée mais sans aucun son activé ne détecte rien tout en utilisant la machine. L'onglet *Conseils* et les *Réparations* de Home Assistant le disent maintenant, une heure après que le service a vu la source pour la première fois (pour qu'une nouvelle source puisse d'abord être réglée). Quand le type de pièce est connu, le message nomme les **sons proposés pour ce type de pièce** (d'après son préréglage) et *Appliquer* / *Corriger* ajoute le préréglage après votre confirmation ; sinon il vous invite à choisir le type de pièce ou les sons, et ne devine rien. Rien n'est activé sans vous ; on peut le masquer pour une source désactivée volontairement. Voir [Conseils](docs/advice.fr.md#une-source-nécoute-aucun-son).
