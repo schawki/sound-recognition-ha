@@ -13,7 +13,7 @@ import pytest
 from soundrec import espstream
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..", "esphome")
-pytestmark = pytest.mark.skipif(shutil.which("g++") is None or not os.path.exists("/usr/include/openssl/hmac.h"),
+pytestmark = pytest.mark.skipif(shutil.which("g++") is None or not os.path.exists("/usr/include/openssl/evp.h"),
                                 reason="needs g++ and the OpenSSL headers")
 
 
