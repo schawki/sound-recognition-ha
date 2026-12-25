@@ -2,6 +2,14 @@
 
 Releases are tagged `vX.Y.Z`; the service updates itself from Home Assistant to the latest tag.
 
+## 0.21.2
+
+- **A frozen source can no longer stay "connected" for ever.** A source read through `ffmpeg` (go2rtc, RTSP...) could stop delivering sound while the service still showed it as connected, with no error: fire alarm and glass break were no longer heard and nothing said so, until the service was restarted. The cleanup after a lost stream waited without limit (for the process to end, for its error output to close); it is now bounded, `ffmpeg` runs in its own process group that is killed as a whole, its error output is read continuously (only the end is kept) and *reconnecting* is announced **before** the cleanup.
+- **An independent watchdog.** Every 5 seconds the service checks that each source sends sound or shows signs of life; after `watchdog_s` seconds (60 by default, 30 to 3600, `0` = off; in *Default values* or per source) it cuts the connection and starts a new one, whatever the cause. A task that was replaced can no longer write over the state of the new one.
+- **Home Assistant is told.** The *Connected* sensor goes to *off* as soon as the stream is lost. If a source stays down for `offline_alert_s` seconds (600 by default, `0` = no alert), a **Repairs** entry and an **Advice** card (rule `source_offline`, level danger) say so, and go away by themselves when the sound is back.
+- **Reconnect one source** without restarting the service: *Reconnect* in the *Sources* tab and a *Reconnect* button entity on each source (an automation can press it). The status of a source also gives `restarts`, `last_audio_age` and `watchdog_s`.
+- Service API level 15: update the service from Home Assistant after updating the integration. With an older service the watchdog and the buttons are missing (the button says so when pressed). To go back: in HACS download version 0.21.1 again, then update the service; an older service simply ignores `watchdog_s` and `offline_alert_s`, there is nothing to remove.
+
 ## 0.21.1
 
 - **ESP32 microphones build again with ESPHome 2026.12.** ESPHome 2026.12 uses ESP-IDF 6, whose Mbed TLS no longer offers `mbedtls_md_hmac`, so the `sound_recognition_stream` component failed to compile (`'mbedtls_md_hmac' was not declared in this scope`). The component now computes the HMAC-SHA256 itself on top of plain SHA-256 (RFC 2104), with every ESP-IDF version. The result is identical: the password and the service do not change.

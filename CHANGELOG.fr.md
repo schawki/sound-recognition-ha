@@ -2,6 +2,14 @@
 
 Les versions sont étiquetées `vX.Y.Z` ; le service se met à jour depuis Home Assistant vers la dernière étiquette.
 
+## 0.21.2
+
+- **Une source figée ne peut plus rester « connectée » indéfiniment.** Une source lue par `ffmpeg` (go2rtc, RTSP...) pouvait cesser de fournir du son tout en restant affichée comme connectée, sans erreur : alarme incendie et bris de verre n'étaient plus entendus et rien ne le disait, jusqu'au redémarrage du service. Le nettoyage après une perte de flux attendait sans limite (la fin du processus, la fermeture de sa sortie d'erreur) ; il est maintenant borné, `ffmpeg` tourne dans son propre groupe de processus tué en bloc, sa sortie d'erreur est lue en continu (seule la fin est gardée) et l'état *reconnexion* est annoncé **avant** le nettoyage.
+- **Un chien de garde indépendant.** Toutes les 5 secondes, le service vérifie que chaque source envoie du son ou donne signe de vie ; après `watchdog_s` secondes (60 par défaut, de 30 à 3600, `0` = désactivé ; dans *Valeurs par défaut* ou par source) il coupe la connexion et en démarre une nouvelle, quelle que soit la cause. Une tâche remplacée ne peut plus écraser l'état de la nouvelle.
+- **Home Assistant est prévenu.** Le capteur *Connecté* passe à *off* dès la perte du flux. Si une source reste coupée `offline_alert_s` secondes (600 par défaut, `0` = pas d'alerte), une entrée **Réparations** et une carte **Conseils** (règle `source_offline`, niveau danger) le disent, et disparaissent d'elles-mêmes au retour du son.
+- **Reconnecter une seule source** sans redémarrer le service : *Reconnecter* dans l'onglet *Sources* et une entité bouton *Reconnecter* sur chaque source (une automatisation peut la presser). L'état d'une source donne aussi `restarts`, `last_audio_age` et `watchdog_s`.
+- Niveau d'API 15 du service : mettez le service à jour depuis Home Assistant après l'intégration. Avec un service plus ancien, le chien de garde et les boutons manquent (le bouton le dit quand on l'utilise). Pour revenir en arrière : dans HACS, retéléchargez la version 0.21.1, puis mettez le service à jour ; un service plus ancien ignore simplement `watchdog_s` et `offline_alert_s`, il n'y a rien à retirer.
+
 ## 0.21.1
 
 - **Les micros ESP32 compilent de nouveau avec ESPHome 2026.12.** ESPHome 2026.12 utilise ESP-IDF 6, dont Mbed TLS ne propose plus `mbedtls_md_hmac` : le composant `sound_recognition_stream` ne compilait plus (`'mbedtls_md_hmac' was not declared in this scope`). Le composant calcule maintenant lui-même le HMAC-SHA256 à partir du simple SHA-256 (RFC 2104), avec toutes les versions d'ESP-IDF. Le résultat est identique : le mot de passe et le service ne changent pas.

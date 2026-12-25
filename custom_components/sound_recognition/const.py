@@ -1,6 +1,6 @@
 """Constants for the Sound Recognition integration."""
 DOMAIN = "sound_recognition"
-PLATFORMS = ["binary_sensor", "event", "sensor", "update"]
+PLATFORMS = ["binary_sensor", "button", "event", "sensor", "update"]
 
 DEFAULT_PORT = 8765
 UPDATE_INTERVAL_S = 30

@@ -21,7 +21,7 @@ DEFAULTS = {
     "analysis": {"hop_s": 0.48, "context_boost": 0.15, "hold_s": 2.0, "safety_boost_cap": 0.05, "total_boost_cap": 0.30},
     "storage": {"clips_dir": "/data/clips", "db_path": "/data/events.sqlite", "ring_seconds": 30, "events_retention_days": 30, "noise_retention_days": 7,
                 "clips_max_gb": None, "clips_min_free_gb": None},     # both off by default: the administrator decides
-    "defaults": {"min_volume_dbfs": -60, "schedule": {"mode": "continuous"}, "clips": {"allowed": True, "max_retention_days": 30}},
+    "defaults": {"min_volume_dbfs": -60, "watchdog_s": 60, "offline_alert_s": 600, "schedule": {"mode": "continuous"}, "clips": {"allowed": True, "max_retention_days": 30}},
     "classes": {},
     "advice": {},
     "presets": [],
@@ -95,6 +95,12 @@ def advice_entry(v):
     return None, False
 
 
+def _check_watchdog(blk, where, errs):
+    v = blk.get("watchdog_s")
+    if v is not None and not (isinstance(v, (int, float)) and not isinstance(v, bool) and (v == 0 or 30 <= v <= 3600)):
+        errs.append(f"{where}.watchdog_s must be 0 (off) or between 30 and 3600 seconds")
+
+
 def _check_advice(blk, where, rule_ids, errs):
     if not isinstance(blk, dict):
         errs.append(f"{where}: must be a mapping of rule id -> level")
@@ -144,12 +150,13 @@ def _check_devices(s, w, errs):
             errs.append(f"{w}.devices.{key} must be a list of entity ids")
 
 
+SOURCE_OFFLINE = "source_offline"             # advice raised by the engine when a source stays disconnected (frozen, unplugged...)
 LISTENS_NOTHING = "listens_to_nothing"       # advice raised by the advisor itself (its text depends on the room), so not in the catalog
 
 
 def advice_rule_ids(catalog):
     raw = catalog.raw
-    return {x["id"] for k in ("groups", "rules", "auto_rules") for x in raw.get(k, [])} | {LISTENS_NOTHING}
+    return {x["id"] for k in ("groups", "rules", "auto_rules") for x in raw.get(k, [])} | {LISTENS_NOTHING, SOURCE_OFFLINE}
 
 
 def _check_class_block(b, where, errs):
@@ -264,6 +271,9 @@ def validate(cfg, catalog: Catalog):
         errs.append("defaults.min_volume_dbfs must be between -90 and 0 (or null)")
     if "min_volume_auto" in d and not isinstance(d["min_volume_auto"], bool):
         errs.append("defaults.min_volume_auto must be true or false")
+    _check_watchdog(d, "defaults", errs)
+    if d.get("offline_alert_s") is not None and not (_num(d["offline_alert_s"], 60, 86400) or d["offline_alert_s"] == 0):
+        errs.append("defaults.offline_alert_s must be 0 (no alert) or between 60 and 86400 seconds")
     _check_schedule(d.get("schedule", {"mode": "continuous"}), "defaults.schedule", errs)
     if "condition" in d:
         conditions.validate(d["condition"], "defaults.condition", errs)
@@ -315,6 +325,7 @@ def validate(cfg, catalog: Catalog):
             errs.append(f"{w}.min_volume_dbfs must be between -90 and 0")
         if "min_volume_auto" in s and not isinstance(s["min_volume_auto"], bool):
             errs.append(f"{w}.min_volume_auto must be true or false")
+        _check_watchdog(s, w, errs)
         if "schedule" in s:
             _check_schedule(s["schedule"], f"{w}.schedule", errs)
         if "condition" in s:

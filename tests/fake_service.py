@@ -66,7 +66,7 @@ class FakeClient:
 
     async def warnings(self, lang, overrides=True):
         self._check()
-        return advisor.compute(st.fold(copy.deepcopy(STATE.cfg), CAT), lang, overrides=overrides)       # the service advises on the configuration in effect (presets folded in)
+        return advisor.compute(st.fold(copy.deepcopy(STATE.cfg), CAT), lang, overrides=overrides, offline=getattr(STATE, "offline", None))       # the service advises on the configuration in effect (presets folded in)
 
     async def catalog(self, lang):
         self._check()
@@ -135,6 +135,11 @@ class FakeClient:
     async def set_conditions(self, states, ttl_s=120):
         self._check()
         STATE.conditions = {"states": dict(states), "ttl_s": ttl_s}
+        return {"ok": True}
+
+    async def restart_source(self, sid):
+        self._check()
+        STATE.restarted = getattr(STATE, "restarted", []) + [sid]
         return {"ok": True}
 
     async def set_place(self, sid, environment, ttl_s=60):

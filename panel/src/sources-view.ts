@@ -76,6 +76,8 @@ export class SourcesView extends LitElement {
   @state() private devs: HaDevice[] = [];
   @state() private hsPlace: HsPlace | null = null;
   @state() private structure: StructureInfo | null = null;
+  @state() private reconnecting: string | null = null;
+  @state() private reconnectMsg: { id: string; ok: boolean } | null = null;
   @state() private noiseBy: Record<string, NoiseSource> = {};     // what the service measures and applies per source (absent from an older service)
   private devsFor = "";
   @property({ attribute: false }) focusSource: string | null = null;   // set when Settings sends the user to one source: opens its form, then says it did
@@ -350,6 +352,18 @@ export class SourcesView extends LitElement {
     await this.commit(this.sources.map((x) => (x.id === s.id ? flipped : x)), [s.id]);
   }
 
+  /** Cuts the connection of one source and opens a new one (the others are not touched). */
+  private async reconnect(id: string): Promise<void> {
+    this.reconnecting = id;
+    try {
+      await this.api.restartSource(id);
+      this.reconnectMsg = { id, ok: true };
+    } catch {
+      this.reconnectMsg = { id, ok: false };         // a service older than API level 15 does not know the route
+    }
+    this.reconnecting = null;
+  }
+
   private async removeSource(id: string): Promise<void> {
     this.confirming = null;
     await this.commit(this.sources.filter((s) => s.id !== id));
@@ -450,9 +464,11 @@ export class SourcesView extends LitElement {
             <strong>${s.name ?? s.id}</strong>
             <span class="dim">${TYPES.find(([k]) => k === s.type) ? t(TYPES.find(([k]) => k === s.type)![1]) : s.type} · ${s.url}</span>
             <span class="dim">${this.summary(s)}</span>
+            ${this.reconnectMsg?.id === s.id ? html`<span class="dim" data-reconnect=${this.reconnectMsg.ok ? "ok" : "failed"}>${t(this.reconnectMsg.ok ? "reconnectDone" : "reconnectFailed")}</span>` : nothing}
           </div>
           <div class="actions">
             <label class="switch" title=${t("enabled")}><input type="checkbox" .checked=${s.enabled !== false} ?disabled=${this.busy} @change=${() => void this.toggleEnabled(s)} aria-label=${t("enabled")} /></label>
+            ${s.enabled !== false ? html`<button data-action="reconnect" title=${t("reconnectHelp")} ?disabled=${this.reconnecting === s.id} @click=${() => void this.reconnect(s.id)}>${t("reconnect")}</button>` : nothing}
             <button data-action="edit" @click=${() => this.openForm(this.toForm(s))}>${t("edit")}</button>
             ${this.confirming === s.id
               ? html`<button class="danger" data-action="confirm-remove" @click=${() => void this.removeSource(s.id)}>${t("confirmRemove")}</button><button @click=${() => (this.confirming = null)}>${t("cancel")}</button>`

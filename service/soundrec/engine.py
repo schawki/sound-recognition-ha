@@ -14,6 +14,8 @@ from .mover import Mover
 from .detector import SourcePipeline
 from .store import EventStore
 
+WATCHDOG_EVERY_S = 5.0     # how often the watchdog looks at the sources
+
 log = logging.getLogger("soundrec.engine")
 
 
@@ -48,21 +50,28 @@ class Engine:
         self.mover = Mover.from_env()
         self.facts = conditions.Facts()        # states of Home Assistant entities used by the conditions (pushed by the integration)        # moving the clips to another folder: clips are neither written nor purged meanwhile
         self.pipes, self.tasks, self._src_cfg = {}, {}, {}
+        self._gen, self._gen_n = {}, 0                 # connection generation of each source: a task that was replaced can no longer write
+        self._alive, self._audio_at, self._down_since, self._restarts = {}, {}, {}, {}   # monotonic clocks and counters of the watchdog
+        self._watch = None
+        self._on_pcm = {}
         self.subs = set()
         self._maint = None
         self._clip_bytes = None            # running estimate of what the clips take, rebuilt by the maintenance
         self._paused = False               # clips are not kept while the free space is under the limit chosen by the administrator
         self._prev_token = None            # (old token, valid until): a token change must not cut the caller off
 
+    RESTART_WAIT_S = 10.0      # how long a restart waits for the old reading task to stop before abandoning it
+
     # ---------------------------------------------------------------- lifecycle
     async def start(self):
         self._sync_sources()
         self._maint = asyncio.create_task(self._maintenance())
+        self._watch = asyncio.create_task(self._watchdog())
 
     async def stop(self):
-        for t in list(self.tasks.values()) + ([self._maint] if self._maint else []):
+        for t in list(self.tasks.values()) + [x for x in (self._maint, self._watch) if x]:
             t.cancel()
-        await asyncio.gather(*self.tasks.values(), return_exceptions=True)
+        await asyncio.wait(list(self.tasks.values()), timeout=self.RESTART_WAIT_S) if self.tasks else None      # a stuck task must not hold the shutdown
 
     # ---------------------------------------------------------------- configuration
     def restore_secrets(self, cfg):
@@ -98,6 +107,8 @@ class Engine:
                 self.tasks.pop(sid).cancel()
                 self.pipes.pop(sid, None)
                 self._src_cfg.pop(sid, None)
+                for d in (self._gen, self._alive, self._audio_at, self._down_since, self._restarts, self._on_pcm):
+                    d.pop(sid, None)
         for sid, s in wanted.items():
             if sid in self.pipes:
                 self.pipes[sid].source = s
@@ -133,12 +144,96 @@ class Engine:
                 last["context"] = ctx
                 self._publish({"type": "context", "source": pipe.sid, **self._context(pipe)})
 
-        def on_state(state, err, pipe=pipe):
+        self._restarts[s["id"]] = 0
+        self._launch(s["id"], on_pcm, pipe)
+
+    def _launch(self, sid, on_pcm, pipe):
+        """Starts the reading task of a source. Its callbacks only count while their generation is the current one, so a task that was
+        replaced (watchdog, manual restart) can never write over the state of the new one."""
+        self._gen_n += 1
+        gen = self._gen[sid] = self._gen_n
+        now = time.monotonic()
+        self._alive[sid], self._down_since[sid] = now, now
+        self._audio_at.pop(sid, None)
+
+        def pcm(data):
+            if self._gen.get(sid) == gen:
+                self._alive[sid] = self._audio_at[sid] = time.monotonic()
+                on_pcm(data)
+
+        def on_state(state, err):
+            if self._gen.get(sid) != gen:
+                return
+            self._alive[sid] = time.monotonic()
             pipe.state["connected"] = state == "connected"
             pipe.state["error"] = err
-            self._publish({"type": "source_state", "source": pipe.sid, "state": state, "error": err})
+            if state == "connected":
+                self._down_since[sid] = None
+            elif self._down_since.get(sid) is None:
+                self._down_since[sid] = time.monotonic()
+            self._publish({"type": "source_state", "source": sid, "state": state, "error": err})
 
-        self.tasks[s["id"]] = asyncio.create_task(read_source(s, on_pcm, on_state))
+        def beat():
+            if self._gen.get(sid) == gen:
+                self._alive[sid] = time.monotonic()
+
+        self._on_pcm[sid] = on_pcm
+        self.tasks[sid] = asyncio.create_task(read_source(self._src_cfg[sid], pcm, on_state, beat=beat))
+
+    # ---------------------------------------------------------------- watchdog: a source that stopped delivering is restarted, whatever the cause
+    def _watchdog_limit(self, src):
+        v = src.get("watchdog_s")
+        if v is None:
+            v = (self.eff.get("defaults") or {}).get("watchdog_s", 60)
+        return v or 0
+
+    async def restart_source(self, sid, reason="restarted on request"):
+        """Cuts the connection of one source and opens a new one, without touching the others. False if the source does not run."""
+        pipe, old = self.pipes.get(sid), self.tasks.get(sid)
+        if pipe is None or old is None:
+            return False
+        self._gen_n += 1
+        self._gen[sid] = self._gen_n          # silences the old task at once, even if it is stuck
+        old.cancel()
+        done, _ = await asyncio.wait({old}, timeout=self.RESTART_WAIT_S)
+        if not done:
+            log.warning("source %s: the previous reading task did not stop within %.0f s; abandoned", sid, self.RESTART_WAIT_S)
+        pipe.state["connected"], pipe.state["error"] = False, reason
+        self._restarts[sid] = self._restarts.get(sid, 0) + 1
+        self._publish({"type": "source_state", "source": sid, "state": "reconnecting", "error": reason})
+        log.warning("source %s: %s", sid, reason)
+        self._launch(sid, self._on_pcm[sid], pipe)
+        return True
+
+    async def check_sources(self, now=None):
+        """One pass of the watchdog: restarts (together) every source that neither delivered sound nor showed a sign of life for too long."""
+        now = time.monotonic() if now is None else now
+        stale = []
+        for sid, pipe in list(self.pipes.items()):
+            limit = self._watchdog_limit(pipe.source)
+            if limit and now - self._alive.get(sid, now) > limit:
+                stale.append((sid, now - self._alive[sid]))
+        if stale:
+            await asyncio.gather(*(self.restart_source(sid, f"watchdog: no sign of life for {age:.0f} s") for sid, age in stale), return_exceptions=True)
+        return [sid for sid, _ in stale]
+
+    async def _watchdog(self):
+        while True:
+            await asyncio.sleep(WATCHDOG_EVERY_S)
+            try:
+                await self.check_sources()
+            except Exception:  # noqa: BLE001
+                log.exception("watchdog failed")
+
+    def offline(self):
+        """{source: (seconds disconnected, last error)} for the sources down for longer than `defaults.offline_alert_s`."""
+        limit = (self.eff.get("defaults") or {}).get("offline_alert_s", 600)
+        now, out = time.monotonic(), {}
+        for sid, pipe in self.pipes.items():
+            since = self._down_since.get(sid)
+            if limit and since is not None and not pipe.state.get("connected") and now - since > limit:
+                out[sid] = (now - since, pipe.state.get("error"))
+        return out
 
     # ---------------------------------------------------------------- events
     def _handle(self, sid, ev):
@@ -262,12 +357,15 @@ class Engine:
                 base.update({k: p.state[k] for k in ("connected", "error", "level_dbfs", "below_gate", "active_classes",
                                                      "last_window", "windows", "inferences")})
                 base.update(self._context(p))
+                at = self._audio_at.get(s["id"])
+                base.update({"last_audio_age": None if at is None else round(time.monotonic() - at, 1), "restarts": self._restarts.get(s["id"], 0),
+                             "watchdog_s": self._watchdog_limit(p.source)})
             else:
                 base.update({"connected": False, "error": None if not base["enabled"] else "starting", "level_dbfs": None,
                              "below_gate": False, "active_classes": [], "last_window": None, "windows": 0, "inferences": 0,
                              "active_contexts": [], "ambient_dbfs": None, "baseline_dbfs": None, "adaptive_enabled": False,
                              "adaptive_offset": 0.0, "external_offset": 0.0, "external_reasons": [],
-                             "external_detail": [], "held_by_condition": [], "condition_unknown": False})
+                             "external_detail": [], "held_by_condition": [], "condition_unknown": False, "last_audio_age": None, "restarts": 0, "watchdog_s": 0})
             out.append(base)
         return out
 
@@ -279,7 +377,7 @@ class Engine:
     def warnings(self, lang="en", overrides=True):
         seen = self.store.seen([x["id"] for x in self.cfg.get("sources", [])], _now().timestamp())
         now = _now().timestamp()
-        return advisor.compute(self.eff, lang, self.catalog_root, overrides, self.active_places(), {k: now - v for k, v in seen.items()})
+        return advisor.compute(self.eff, lang, self.catalog_root, overrides, self.active_places(), {k: now - v for k, v in seen.items()}, self.offline())
 
     def set_external(self, sid, offset, reasons, detail, ttl_s):
         """Offset pushed by the integration for one source. Returns False when the source is not running."""

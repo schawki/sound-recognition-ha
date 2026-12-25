@@ -226,6 +226,14 @@ async def set_conditions(req):
     return web.json_response({"ok": True})
 
 
+async def restart_source(req):
+    """Reconnects one source (new ffmpeg or stream) without touching the others."""
+    sid = req.match_info["sid"]
+    if not await req.app["engine"].restart_source(sid, "restarted on request"):
+        return web.json_response({"error": "unknown or disabled source"}, status=404)
+    return web.json_response({"ok": True, "source": sid})
+
+
 async def set_place(req):
     """The integration tells what kind of place a source is in, from the type of its room in Home Structure: {environment: id|null, ttl_s}."""
     try:
@@ -430,7 +438,7 @@ def make_app(engine, updater=None):
         web.get(f"{p}/health", health), web.get(f"{p}/update", update_status), web.post(f"{p}/update", update_start), web.get(f"{p}/languages", languages), web.post(f"{p}/token/rotate", rotate_token), web.get(f"{p}/storage", storage), web.post(f"{p}/storage/move", storage_move), web.post(f"{p}/storage/old/delete", storage_old_delete), web.get(f"{p}/catalog", catalog),
         web.get(f"{p}/config", get_config), web.get(f"{p}/config/effective", get_config_effective), web.put(f"{p}/config", put_config), web.post(f"{p}/config/validate", validate_config),
         web.get(f"{p}/warnings", warnings), web.get(f"{p}/sources", sources), web.get(f"{p}/resolved", resolved),
-        web.get(f"{p}/events", events), web.get(f"{p}/recommendations", recommendations), web.put(f"{p}/sources/{{sid}}/external", set_external), web.put(f"{p}/conditions", set_conditions), web.get(f"{p}/noise", noise), web.post(f"{p}/noise/delete", noise_delete), web.put(f"{p}/sources/{{sid}}/place", set_place), web.get(f"{p}/stats", stats),
+        web.get(f"{p}/events", events), web.get(f"{p}/recommendations", recommendations), web.put(f"{p}/sources/{{sid}}/external", set_external), web.put(f"{p}/conditions", set_conditions), web.get(f"{p}/noise", noise), web.post(f"{p}/noise/delete", noise_delete), web.put(f"{p}/sources/{{sid}}/place", set_place), web.post(f"{p}/sources/{{sid}}/restart", restart_source), web.get(f"{p}/stats", stats),
         web.post(f"{p}/events/{{id}}/feedback", feedback), web.get(f"{p}/clips", clips_list), web.post(f"{p}/clips/delete", clips_delete), web.post(f"{p}/events/delete_clipless", events_delete_clipless), web.get(f"{p}/clips/{{rel:.+}}", clip), web.get(f"{p}/ws", ws),
     ])
     return app

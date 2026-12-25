@@ -38,7 +38,7 @@ def expected_unique_ids(entry_id: str, cfg: dict, idx: dict) -> set[str]:
         if not s.get("enabled", True):
             continue
         sid = s["id"]
-        ids.update({f"{entry_id}_{sid}_connection", f"{entry_id}_{sid}_event", f"{entry_id}_{sid}_level"})
+        ids.update({f"{entry_id}_{sid}_connection", f"{entry_id}_{sid}_event", f"{entry_id}_{sid}_level", f"{entry_id}_{sid}_reconnect"})
         ids.update(detected_unique_id(entry_id, sid, mid) for mid in enabled_mids(cfg, s, idx))
     return ids
 

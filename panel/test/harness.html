@@ -166,6 +166,7 @@
           suggestion: { status: "ready", gate: -54, quiet_dbfs: -60, typical_dbfs: -58, loud_dbfs: -40, margin_db: 6, capped: false, minutes: 400 } },
         { id: "garden", name: "Garden camera", minutes: state.noiseGarden ?? 90, calm_minutes: 90, bytes: (state.noiseGarden ?? 90) * 40, since: 1700000000, until: 1700005400, level_dbfs: -71, ...info("garden"), hourly: Array(24).fill(null), suggestion: { status: "not_enough", minutes: 90, needed: 360 } }] };
     },
+    "sound_recognition/restart_source": (m) => { if (state.restartRefused) throw new Error("not found"); state.restarted = [...(state.restarted ?? []), m.source]; return { ok: true }; },
     "sound_recognition/noise_delete": (m) => { const n = (m.source === "garden" ? 0 : state.noiseKitchen ?? 420) + (m.source === "kitchen" ? 0 : state.noiseGarden ?? 90); if (m.source !== "garden") state.noiseKitchen = 0; if (m.source !== "kitchen") state.noiseGarden = 0; state.noiseDeleted = [m.source ?? null, n]; return { deleted: n }; },
     "sound_recognition/storage": () => { const c = (state.config.storage || {}); return { path: "/var/lib/soundrec/clips", clips: 69, bytes: 25000000, free_bytes: 6000000000, total_bytes: 20000000000, per_day_bytes: 3000000, days_left: 2000, max_gb: c.clips_max_gb ?? null, min_free_gb: c.clips_min_free_gb ?? null, paused: !!q.get("paused"), auto_deleted: q.get("paused") ? 4 : 0, skipped: 0, ...(q.get("old") ? {} : { move: moveView() }) }; },
     "sound_recognition/storage_old_delete": (m) => {

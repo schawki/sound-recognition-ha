@@ -126,6 +126,11 @@
    "client": "delete_noise",
    "since": 13,
    "tolerance": "on_demand"
+  },
+  "POST /sources/{}/restart": {
+   "client": "restart_source",
+   "since": 15,
+   "tolerance": "on_demand"
   }
  }
 }

@@ -45,6 +45,15 @@ Une source activée mais **sans aucun son activé** ne détecte rien tout en uti
 - si le type de pièce est inconnu, le message le dit et rien n'est deviné : choisissez le type de pièce dans le formulaire de la source, ou les sons vous-même ;
 - rien n'est jamais activé sans vous, et le conseil disparaît dès qu'un son est actif. Pour une source désactivée volontairement, **masquez**-le comme n'importe quel conseil (*Affichage*), pour cette source seulement si vous le souhaitez.
 
+## Une source qui reste coupée
+
+Une source qui ne fournit plus de son ne détecte rien, alarme incendie et bris de verre compris. Sound Recognition le surveille tout seul, quelle qu'en soit la cause (flux coupé, caméra redémarrée, `ffmpeg` bloqué) :
+
+- un **chien de garde** vérifie toutes les 5 secondes que chaque source envoie du son ou donne signe de vie. Après `watchdog_s` secondes (60 par défaut, de 30 à 3600, `0` = désactivé ; dans *Valeurs par défaut* ou sur une source) il **coupe la connexion et en ouvre une nouvelle** ; le capteur *Connecté* passe à *off* entre-temps ;
+- si la source est toujours coupée après `offline_alert_s` secondes (600 par défaut, de 60 à 86400, `0` = pas d'alerte), la règle `source_offline` (niveau *danger*) apparaît dans l'onglet **Conseils** et dans les **Réparations** de Home Assistant. Elle disparaît toute seule quand le son revient. Masquez-la comme n'importe quel conseil si une source est coupée volontairement ;
+- pour reconnecter **une seule source** sans redémarrer le service : le bouton **Reconnecter** de la source (onglet *Sources*, et entité bouton de la source dans Home Assistant, qu'une automatisation peut presser) ;
+- l'état d'une source donne aussi `restarts` (nombre de reconnexions depuis le démarrage du service) et `last_audio_age` (secondes depuis le dernier son).
+
 ## D'où viennent les conseils
 
 Les conseils sont écrits dans le **catalogue** neutre en langue (`catalog/catalog.yaml`), pas dans le code, pour pouvoir être relus et traduits :

@@ -1,17 +1,19 @@
 """Warnings about the selected classes: close classes, risky combinations, per-source settings."""
 from . import catalog as cat_mod
 from . import settings as st
-from .config import LISTENS_NOTHING, advice_entry
+from .config import LISTENS_NOTHING, SOURCE_OFFLINE, advice_entry
 
 NEW_SOURCE_GRACE_S = 3600     # a source added less than this ago is given time to be set up before it is said to listen to nothing
 SHOWN_SOUNDS = 6
 
 TEXTS = {
     "en": {
+        "source_offline": "« {source} » has not delivered any sound for {minutes} min, so it detects nothing (fire alarm and glass break included). Last error: {error}. Use « Reconnect » on the source, then check the camera or microphone and its stream.",
         "listens_nothing_place": "« {source} » is on but listens to no sound, so it detects nothing. For {environment}, the preset « {preset} » proposes: {classes}.",
         "listens_nothing_unknown": "« {source} » is on but listens to no sound, so it detects nothing. Tell the panel what kind of place it is in to get sounds proposed, or choose the sounds yourself.",
     },
     "fr": {
+        "source_offline": "« {source} » ne fournit plus de son depuis {minutes} min, donc elle ne détecte rien (alarme incendie et bris de verre compris). Dernière erreur : {error}. Utilisez « Reconnecter » sur la source, puis vérifiez la caméra ou le micro et son flux.",
         "listens_nothing_place": "« {source} » est activée mais n'écoute aucun son, donc elle ne détecte rien. Pour {environment}, le préréglage « {preset} » propose : {classes}.",
         "listens_nothing_unknown": "« {source} » est activée mais n'écoute aucun son, donc elle ne détecte rien. Indiquez dans le panneau le type de pièce pour que des sons vous soient proposés, ou choisissez les sons vous-même.",
     },
@@ -116,9 +118,9 @@ def _listens_nothing(src, lang, merged, catalog, places, ages):
             "message": txt["listens_nothing_place"].format(source=sname, environment=env["name"], preset=preset["name"], classes=shown)}
 
 
-def compute(cfg, lang="en", root=None, overrides=True, places=None, ages=None):
+def compute(cfg, lang="en", root=None, overrides=True, places=None, ages=None, offline=None):
     """List of warnings: {rule, kind, level, source, classes (mids), safety, message}.
-    `places` ({source: kind of room}, deduced by the integration) and `ages` ({source: seconds since it was first seen}) only matter for
+    `places` ({source: kind of room}, deduced by the integration) and `ages` ({source: seconds since it was first seen}), `offline` ({source: (seconds disconnected, last error)}) only matter for
     the warning about a source that listens to nothing: the first names the sounds to propose, the second leaves a new source time to be set up."""
     merged = cat_mod.load_lang(lang, root)
     raw = cat_mod.load_raw(root)
@@ -127,10 +129,16 @@ def compute(cfg, lang="en", root=None, overrides=True, places=None, ages=None):
     rules = {r["id"]: r for r in merged["rules"]}
     autos = {r["id"]: r for r in merged["auto_rules"]}
     out = []
+    txt = {**TEXTS["en"], **TEXTS.get(lang, {})}
     for src in cfg.get("sources", []):
         if not src.get("enabled", True):
             continue
         sid = src["id"]
+        if offline and sid in offline:           # {source: (seconds without sound, last error)}: down long enough to be reported
+            secs, err = offline[sid]
+            out.append({"rule": SOURCE_OFFLINE, "kind": "auto", "level": "danger", "source": sid, "classes": [], "apply": None, "applied": False,
+                        "choices": [], "message": txt["source_offline"].format(source=src.get("name") or sid, minutes=max(1, int(secs // 60)),
+                                                                              error=err or "?")})
         sname = src.get("name") or sid
         res = {}
         for mid in by:

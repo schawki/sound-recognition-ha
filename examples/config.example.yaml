@@ -10,6 +10,8 @@ storage: {clips_dir: /data/clips, db_path: /data/events.sqlite, ring_seconds: 30
 
 defaults:
   min_volume_dbfs: -60            # gate on the loudness of the 0.96 s window; null disables the gate
+  watchdog_s: 60                  # a source that sends no sound for this long is reconnected by itself (30-3600; 0 = off); a source can say otherwise
+  offline_alert_s: 600            # a source still down after this long raises the advice "source_offline" (60-86400; 0 = no alert)
   min_volume_auto: false          # true: the service adjusts the gate itself, once a day, from the noise measures (a source can say otherwise)
   schedule: {mode: continuous}    # continuous = listen 24/7 (the explicit "continuous monitoring" option)
   clips: {allowed: true, max_retention_days: 30}

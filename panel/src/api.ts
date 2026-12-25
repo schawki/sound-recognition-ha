@@ -52,6 +52,10 @@ export class PanelApi {
   noiseDelete(source?: string): Promise<{ deleted: number }> {
     return this.hass.callWS({ type: "sound_recognition/noise_delete", ...(source ? { source } : {}) });
   }
+  /** Reconnects one source without restarting the service (service API level 15). */
+  restartSource(source: string): Promise<{ ok: boolean }> {
+    return this.hass.callWS({ type: "sound_recognition/restart_source", source });
+  }
   /** Changes the token between Home Assistant and the service; the new one is stored by the integration and never reaches the panel. */
   rotateToken(): Promise<unknown> {
     return this.hass.callWS({ type: "sound_recognition/token_rotate" });

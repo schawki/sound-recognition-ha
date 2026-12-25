@@ -206,6 +206,14 @@ with sync_playwright() as p:
     pg.wait_for_selector("sound-recognition-sources .errors")
     ok(any("url is required" in t for t in text(pg, ".errors")) and len(pg.evaluate("window.__state.saves")) == 3, "service refusal is shown and nothing is saved")
     pg.click("button[data-action=cancel]")
+    # reconnect one source: asks the service for that source only, says so, and tells when the service is too old
+    pg.click("li[data-source=kitchen] button[data-action=reconnect]")
+    pg.wait_for_selector("li[data-source=kitchen] [data-reconnect=ok]")
+    ok(pg.evaluate("window.__state.restarted") == ["kitchen"] and pg.locator("li[data-source=garden] [data-reconnect]").count() == 0, "reconnect restarts only the source asked")
+    pg.evaluate("window.__state.restartRefused = true")
+    pg.click("li[data-source=garden] button[data-action=reconnect]")
+    pg.wait_for_selector("li[data-source=garden] [data-reconnect=failed]")
+    ok("older than 0.21.2" in text(pg, "li[data-source=garden] [data-reconnect=failed]")[0], "a service without the route is explained")
     # disable and remove
     pg.locator("li[data-source=garden] input[type=checkbox]").uncheck()
     pg.wait_for_function("window.__state.saves.length == 4")

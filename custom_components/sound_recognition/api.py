@@ -155,6 +155,10 @@ class SoundRecClient:
         """Kind of place deduced from Home Structure for a source (None clears it); the service forgets it after ttl_s seconds."""
         return await self._request("PUT", f"/sources/{sid}/place", json={"environment": environment, "ttl_s": ttl_s})
 
+    async def restart_source(self, sid: str) -> dict:
+        """Reconnects one source without touching the others (service API level 15)."""
+        return await self._request("POST", f"/sources/{sid}/restart")
+
     async def resolved(self, source: str, mid: str) -> dict:
         return await self._request("GET", "/resolved", params={"source": source, "class": mid})
 

@@ -570,6 +570,34 @@ async def test_a_source_that_listens_to_nothing_and_has_no_room_is_a_plain_alert
     assert not issue.is_fixable and "what kind of place" in issue.translation_placeholders["message"]
 
 
+async def test_a_source_that_stays_down_raises_a_plain_danger_alert_that_goes_away_with_the_stream(hass):
+    fs.STATE.offline = {"kitchen": (1500.0, "no audio for 15 s")}
+    entry = await setup_entry(hass)
+    (issue,) = [i for i in advice_issues(hass, "source_offline") if "kitchen" in i.issue_id]
+    assert not issue.is_fixable and issue.severity == ir.IssueSeverity.ERROR
+    assert "25 min" in issue.translation_placeholders["message"] and "no audio for 15 s" in issue.translation_placeholders["message"]
+    fs.STATE.offline = {}
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert not [i for i in advice_issues(hass, "source_offline") if "kitchen" in i.issue_id]
+
+
+async def test_the_connected_sensor_goes_off_when_the_service_reports_a_lost_stream(hass):
+    entry = await setup_entry(hass)
+    sensor = eid(hass, "binary_sensor", entry, "kitchen_connection")
+    assert hass.states.get(sensor).state == "on"
+    await entry.runtime_data.coordinator._on_message({"type": "source_state", "source": "kitchen", "state": "reconnecting", "error": "watchdog: no sign of life for 61 s"})
+    await hass.async_block_till_done()
+    assert hass.states.get(sensor).state == "off" and "watchdog" in hass.states.get(sensor).attributes["error"]
+
+
+async def test_the_reconnect_button_restarts_one_source(hass):
+    entry = await setup_entry(hass)
+    button = eid(hass, "button", entry, "kitchen_reconnect")
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    assert fs.STATE.restarted == ["kitchen"]
+
+
 async def test_a_warning_without_a_gesture_stays_a_plain_alert(hass):
     fs.STATE.cfg["sources"][0]["clips"] = {"allowed": True}
     fs.STATE.cfg["classes"]["Shatter"] = {"enabled": True, "min_volume_dbfs": -30}

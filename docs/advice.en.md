@@ -45,6 +45,15 @@ A source that is on but has **no sound enabled** detects nothing while it still 
 - if the kind of place is unknown, the message says so and nothing is guessed: choose the type of place in the source form, or the sounds yourself;
 - nothing is ever enabled without you, and the advice disappears as soon as a sound is on. For a source that is off on purpose, **hide** it like any other advice (*Display*), for that source only if you wish.
 
+## A source that stays down
+
+A source that does not deliver sound detects nothing, fire alarm and glass break included. Sound Recognition watches for it on its own, whatever the cause (stream cut, camera restarted, `ffmpeg` stuck):
+
+- a **watchdog** checks every 5 seconds that each source sends sound or shows signs of life. After `watchdog_s` seconds (60 by default, 30 to 3600, `0` = off; in *Default values* or on one source) it **cuts the connection and opens a new one**; the *Connected* sensor goes to *off* meanwhile;
+- if the source is still down after `offline_alert_s` seconds (600 by default, 60 to 86400, `0` = no alert), the rule `source_offline` (level *danger*) appears in the **Advice** tab and in Home Assistant **Repairs**. It disappears by itself when the sound is back. Hide it like any other advice if a source is off on purpose;
+- to reconnect **one source** without restarting the service: the **Reconnect** button of the source (in the *Sources* tab, and as a button entity of the source in Home Assistant, which an automation can press);
+- the status of a source also gives `restarts` (how many times it was reconnected since the service started) and `last_audio_age` (seconds since the last sound).
+
 ## Where the advice comes from
 
 The advice is written in the language-neutral **catalog** (`catalog/catalog.yaml`), not in the code, so that it can be reviewed and translated:
